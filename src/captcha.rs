@@ -146,7 +146,9 @@ impl CaptchaState {
             svg_content.replace("<path ", &format!("<path fill=\"{}\" ", color))
         };
 
-        let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).ok()?;
+        let options = resvg::usvg::Options::default();
+        let resolvers = resvg::usvg::Resolvers::default();
+        let tree = resvg::usvg::Tree::from_str(&svg, &options, &resolvers).ok()?;
         let mut pixmap = resvg::tiny_skia::Pixmap::new(size, size)?;
 
         let tree_size = tree.size();
@@ -213,7 +215,7 @@ impl CaptchaState {
             nonce_b64, timestamp, ip_hash_b64, clearance_type
         );
 
-        let mut mac = <HmacSha256 as Mac>::new_from_slice(&self.hmac_key).unwrap();
+        let mut mac = HmacSha256::new_from_slice(&self.hmac_key).unwrap();
         mac.update(payload.as_bytes());
         let sig = general_purpose::URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes());
 
@@ -228,7 +230,7 @@ impl CaptchaState {
 
         let (payload, sig) = (parts[0], parts[1]);
 
-        let mut mac = <HmacSha256 as Mac>::new_from_slice(&self.hmac_key).unwrap();
+        let mut mac = HmacSha256::new_from_slice(&self.hmac_key).unwrap();
         mac.update(payload.as_bytes());
         let expected_sig = general_purpose::URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes());
 
@@ -306,14 +308,14 @@ impl CaptchaState {
             .as_secs();
 
         let json = serde_json::to_string(challenge).unwrap();
-        let nonce = Nonce::from_slice(&nonce_bytes);
-        let ciphertext = self.cipher.encrypt(nonce, json.as_bytes()).unwrap();
+        let nonce = Nonce::from(nonce_bytes);
+        let ciphertext = self.cipher.encrypt(&nonce, json.as_bytes()).unwrap();
 
         let nonce_b64 = general_purpose::URL_SAFE_NO_PAD.encode(nonce_bytes);
         let encrypted = general_purpose::URL_SAFE_NO_PAD.encode(&ciphertext);
         let visible = format!("{},{},{}", nonce_b64, timestamp, request_hash);
 
-        let mut mac = <HmacSha256 as Mac>::new_from_slice(&self.hmac_key).unwrap();
+        let mut mac = HmacSha256::new_from_slice(&self.hmac_key).unwrap();
         mac.update(visible.as_bytes());
         mac.update(b".");
         mac.update(encrypted.as_bytes());
@@ -350,7 +352,7 @@ impl CaptchaState {
             return None;
         }
 
-        let mut mac = <HmacSha256 as Mac>::new_from_slice(&self.hmac_key).unwrap();
+        let mut mac = HmacSha256::new_from_slice(&self.hmac_key).unwrap();
         mac.update(visible.as_bytes());
         mac.update(b".");
         mac.update(encrypted.as_bytes());
@@ -362,8 +364,8 @@ impl CaptchaState {
 
         let nonce_bytes = general_purpose::URL_SAFE_NO_PAD.decode(nonce_b64).ok()?;
         let ciphertext = general_purpose::URL_SAFE_NO_PAD.decode(encrypted).ok()?;
-        let nonce = Nonce::from_slice(&nonce_bytes);
-        let plaintext = self.cipher.decrypt(nonce, ciphertext.as_slice()).ok()?;
+        let nonce = Nonce::try_from(nonce_bytes.as_slice()).ok()?;
+        let plaintext = self.cipher.decrypt(&nonce, ciphertext.as_slice()).ok()?;
         let json = String::from_utf8(plaintext).ok()?;
 
         serde_json::from_str(&json).ok()
