@@ -346,8 +346,8 @@ pub fn decrypt_url(encrypted: &str, token: &str) -> Result<String, ()> {
     let ciphertext = &data[12..];
 
     let cipher = Aes256Gcm::new_from_slice(&key_bytes).map_err(|_| ())?;
-    let nonce = Nonce::from_slice(nonce_bytes);
-    let plaintext = cipher.decrypt(nonce, ciphertext).map_err(|_| ())?;
+    let nonce = Nonce::try_from(nonce_bytes).map_err(|_| ())?;
+    let plaintext = cipher.decrypt(&nonce, ciphertext).map_err(|_| ())?;
 
     String::from_utf8(plaintext).map_err(|_| ())
 }

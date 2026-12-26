@@ -9,7 +9,7 @@ use axum::{
     Router,
 };
 use base64::{engine::general_purpose, Engine};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use rand::{rng, RngExt};
 use sha2::Sha256;
 use std::{net::IpAddr, sync::Arc};
@@ -97,7 +97,7 @@ pub fn create_session_token(state: &CaptchaState, session: &SessionData) -> Stri
         "{}:{}:{}",
         session.nonce, session.created_at, session.last_rotated
     );
-    let mut mac = <HmacSha256 as Mac>::new_from_slice(&state.hmac_key).unwrap();
+    let mut mac = HmacSha256::new_from_slice(&state.hmac_key).unwrap();
     mac.update(payload.as_bytes());
     let sig = general_purpose::URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes());
     format!("{}.{}", payload, sig)
@@ -110,7 +110,7 @@ pub fn parse_session_token(state: &CaptchaState, token: &str) -> Option<SessionD
     }
 
     let (payload, sig) = (parts[0], parts[1]);
-    let mut mac = <HmacSha256 as Mac>::new_from_slice(&state.hmac_key).unwrap();
+    let mut mac = HmacSha256::new_from_slice(&state.hmac_key).unwrap();
     mac.update(payload.as_bytes());
     let expected = general_purpose::URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes());
     let is_valid: bool = sig.as_bytes().ct_eq(expected.as_bytes()).into();
@@ -315,7 +315,7 @@ pub fn clearance_visit_cookie(token: &str) -> String {
 
 pub fn generate_csrf_token(state: &CaptchaState, session: &SessionData) -> String {
     let payload = format!("{}:{}:{}", session.nonce, session.last_rotated, timestamp());
-    let mut mac = <HmacSha256 as Mac>::new_from_slice(&state.hmac_key).unwrap();
+    let mut mac = HmacSha256::new_from_slice(&state.hmac_key).unwrap();
     mac.update(payload.as_bytes());
     let sig = general_purpose::URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes());
     format!("{}.{}", payload, sig)
@@ -328,7 +328,7 @@ pub fn verify_csrf_token(state: &CaptchaState, token: &str, session: &SessionDat
     }
 
     let (payload, sig) = (parts[0], parts[1]);
-    let mut mac = <HmacSha256 as Mac>::new_from_slice(&state.hmac_key).unwrap();
+    let mut mac = HmacSha256::new_from_slice(&state.hmac_key).unwrap();
     mac.update(payload.as_bytes());
     let expected = general_purpose::URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes());
     let is_valid: bool = sig.as_bytes().ct_eq(expected.as_bytes()).into();
